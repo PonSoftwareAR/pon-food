@@ -1,0 +1,60 @@
+// https://nuxt.com/docs/api/configuration/nuxt-config
+export default defineNuxtConfig({
+  compatibilityDate: '2026-12-09',
+
+  modules: ['@nuxtjs/tailwindcss', '@pinia/nuxt', '@vite-pwa/nuxt'],
+
+  devtools: { enabled: true },
+
+  css: [],
+
+  typescript: {
+    strict: true,
+  },
+
+  runtimeConfig: {
+    mongodbUri: '',
+    jwtSecret: '',
+
+    public: {
+      storeName: 'PonFood',
+      currency: 'ARS',
+    },
+  },
+
+  pwa: {
+    registerType: 'prompt',
+
+    manifest: {
+      name: 'PonFood',
+      short_name: 'PonFood',
+      description: 'Pedí tus comidas favoritas online.',
+      lang: 'es-AR',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      orientation: 'portrait',
+      background_color: '#242321',
+      theme_color: '#242321',
+
+      icons: [
+        {
+          src: '/icons/icon-192.png',
+          sizes: '192x192',
+          type: 'image/png',
+        },
+        {
+          src: '/icons/icon-512.png',
+          sizes: '512x512',
+          type: 'image/png',
+        },
+      ],
+    },
+
+    devOptions: {
+      enabled: true,
+      type: 'module',
+    },
+  },
+});
+
