@@ -2,6 +2,13 @@
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-09',
 
+  components: [
+    {
+      path: '~/components',
+      pathPrefix: false,
+    },
+  ],
+
   modules: ['@nuxtjs/tailwindcss', '@pinia/nuxt', '@vite-pwa/nuxt'],
 
   devtools: { enabled: true },
