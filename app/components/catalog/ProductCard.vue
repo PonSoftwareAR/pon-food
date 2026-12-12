@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import { Plus, Utensils } from 'lucide-vue-next';
+import { Utensils } from 'lucide-vue-next';
+import type { Product } from '~~/shared/types/product';
 
 defineProps<{
-  product: {
-    name: string;
-    description: string;
-    price: number;
-    image?: string;
-    slug: string;
-  };
+  product: Product;
 }>();
 
 const formatPrice = (price: number) =>
@@ -20,46 +15,49 @@ const formatPrice = (price: number) =>
 </script>
 
 <template>
-  <article
-    class="bg-white rounded-2xl overflow-hidden border border-stone-200 hover:shadow-lg transition"
+  <NuxtLink
+    :to="`/producto/${product.slug}`"
+    class="flex gap-3 rounded-2xl border border-stone-200 bg-white p-3 shadow-sm transition hover:border-orange-200 hover:shadow-md sm:gap-4 sm:p-4"
   >
-    <NuxtLink :to="`/producto/${product.slug}`">
-      <div class="aspect-[4/3] bg-orange-50 overflow-hidden">
-        <img
-          v-if="product.image"
-          :src="product.image"
-          :alt="product.name"
-          class="w-full h-full object-cover"
-        />
-        <div
-          v-else
-          class="w-full h-full flex items-center justify-center text-5xl"
-        >
-          <Utensils :size="48" :stroke-width="1.5" />
-        </div>
+    <!-- Product image -->
+    <div
+      class="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-stone-100 sm:h-28 sm:w-28"
+    >
+      <img
+        v-if="product.image"
+        :src="product.image"
+        :alt="product.name"
+        class="h-full w-full object-cover"
+      />
+
+      <div
+        v-else
+        class="flex h-full w-full items-center justify-center text-stone-400"
+      >
+        <Utensils :size="28" />
       </div>
+    </div>
 
-      <div class="p-4">
-        <h3 class="font-bold text-stone-900">
-          {{ product.name }}
-        </h3>
+    <!-- Product information -->
+    <div class="flex min-w-0 flex-1 flex-col justify-center">
+      <h3 class="font-semibold text-stone-900">
+        {{ product.name }}
+      </h3>
 
-        <p class="text-sm text-stone-500 mt-1 line-clamp-2">
-          {{ product.description }}
-        </p>
+      <p class="mt-1 line-clamp-2 text-sm text-stone-500">
+        {{ product.description }}
+      </p>
 
-        <div class="mt-4 flex items-center justify-between">
-          <span class="font-bold text-lg text-stone-900">
-            {{ formatPrice(product.price) }}
-          </span>
+      <p class="mt-2 font-bold text-stone-900">
+        {{ formatPrice(product.price) }}
+      </p>
 
-          <span
-            class="rounded-full bg-orange-500 text-white w-9 h-9 flex items-center justify-center"
-          >
-            <Plus :size="20" />
-          </span>
-        </div>
-      </div>
-    </NuxtLink>
-  </article>
+      <p
+        v-if="!product.isAvailable"
+        class="mt-1 text-xs font-medium text-red-500"
+      >
+        No disponible
+      </p>
+    </div>
+  </NuxtLink>
 </template>

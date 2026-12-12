@@ -7,5 +7,7 @@
     </main>
 
     <AppFooter />
+
+    <CartBar />
   </div>
 </template>

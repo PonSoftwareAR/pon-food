@@ -26,6 +26,7 @@ export default defineNuxtConfig({
     public: {
       storeName: 'PonFood',
       currency: 'ARS',
+      storeId: process.env.NUXT_PUBLIC_STORE_ID,
     },
   },
 

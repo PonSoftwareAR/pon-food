@@ -11,7 +11,11 @@ export async function getMongoClient() {
 
   if (!clientPromise) {
     const client = new MongoClient(config.mongodbUri);
-    clientPromise = client.connect();
+
+    clientPromise = client.connect().catch((error) => {
+      clientPromise = null;
+      throw error;
+    });
   }
 
   return clientPromise;
