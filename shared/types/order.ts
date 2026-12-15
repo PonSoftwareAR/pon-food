@@ -103,3 +103,12 @@ export interface OrderTrackingResponse {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface AdminOrdersResponse {
+  orders: Order[];
+}
+
+export interface UpdateOrderStatusInput {
+  status: OrderStatus;
+  rejectedReason?: string;
+}

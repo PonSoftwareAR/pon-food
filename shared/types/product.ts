@@ -24,9 +24,30 @@ export interface Product {
   description: string;
   price: number;
   image?: string;
+  imageFileId?: string;
   categoryId: string;
   isAvailable: boolean;
   isActive: boolean;
   sortOrder: number;
   optionGroups: ProductOptionGroup[];
+}
+
+export interface CreateProductInput {
+  name: string;
+  description: string;
+  price: number;
+  image?: string;
+  imageFileId?: string;
+  categoryId: string;
+  optionGroups: ProductOptionGroup[];
+}
+
+export interface UpdateProductInput extends CreateProductInput {
+  isAvailable: boolean;
+  isActive: boolean;
+}
+
+export interface ReorderProductsInput {
+  categoryId: string;
+  productIds: string[];
 }

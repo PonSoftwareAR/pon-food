@@ -6,10 +6,42 @@ import type { MenuResponse } from '../../../shared/types/menu';
 
 import { getDatabase } from '../../utils/mongodb';
 
+const spanishCollator = new Intl.Collator('es', {
+  sensitivity: 'base',
+  numeric: true,
+});
+
+function sortProducts(
+  products: ProductDocument[],
+  sortMode: Category['sortMode'] | undefined,
+) {
+  const mode = sortMode ?? 'name-asc';
+
+  return [...products].sort((a, b) => {
+    switch (mode) {
+      case 'manual':
+        return (
+          a.sortOrder - b.sortOrder || spanishCollator.compare(a.name, b.name)
+        );
+
+      case 'price-asc':
+        return a.price - b.price || spanishCollator.compare(a.name, b.name);
+
+      case 'price-desc':
+        return b.price - a.price || spanishCollator.compare(a.name, b.name);
+
+      case 'name-asc':
+      default:
+        return (
+          spanishCollator.compare(a.name, b.name) || a.sortOrder - b.sortOrder
+        );
+    }
+  });
+}
+
 export default defineEventHandler(async (): Promise<MenuResponse> => {
   const db = await getDatabase();
 
-  // Categorías activas, respetando el orden configurado.
   const categories = await db
     .collection<Category>('categories')
     .find({ isActive: true })
@@ -22,7 +54,6 @@ export default defineEventHandler(async (): Promise<MenuResponse> => {
 
   const categoryIds = categories.map((category) => category._id);
 
-  // Productos activos pertenecientes a las categorías activas.
   const filter: Filter<ProductDocument> = {
     isActive: true,
     categoryId: { $in: categoryIds },
@@ -31,10 +62,8 @@ export default defineEventHandler(async (): Promise<MenuResponse> => {
   const products = await db
     .collection<ProductDocument>('products')
     .find(filter)
-    .sort({ sortOrder: 1, name: 1 })
     .toArray();
 
-  // Agrupar productos por categoría.
   const productsByCategory = new Map<string, typeof products>();
 
   for (const product of products) {
@@ -51,11 +80,16 @@ export default defineEventHandler(async (): Promise<MenuResponse> => {
         const categoryId = category._id.toString();
         const categoryProducts = productsByCategory.get(categoryId) ?? [];
 
+        const sortedProducts = sortProducts(
+          categoryProducts,
+          category.sortMode,
+        );
+
         return {
           id: categoryId,
           name: category.name,
           slug: category.slug,
-          products: categoryProducts.map(({ _id, categoryId, ...product }) => ({
+          products: sortedProducts.map(({ _id, categoryId, ...product }) => ({
             id: _id.toString(),
             categoryId: categoryId.toString(),
             ...product,

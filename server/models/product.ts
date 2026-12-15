@@ -13,29 +13,24 @@ export interface ProductOptionGroup {
   id: string;
   name: string;
   type: ProductOptionType;
-
   required: boolean;
   minSelections: number;
   maxSelections: number;
-
   options: ProductOption[];
 }
 
 export interface Product {
   _id: ObjectId;
-
   name: string;
   slug: string;
   description: string;
   price: number;
   image?: string;
-
+  imageFileId?: string;
   categoryId: ObjectId;
-
   isAvailable: boolean;
   isActive: boolean;
   sortOrder: number;
-
   optionGroups: ProductOptionGroup[];
 }
 

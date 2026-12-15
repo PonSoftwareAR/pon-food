@@ -22,11 +22,16 @@ export default defineNuxtConfig({
   runtimeConfig: {
     mongodbUri: '',
     jwtSecret: '',
+    adminUsername: '',
+    adminPasswordHash: '',
+    imagekitPrivateKey: '',
 
     public: {
       storeName: 'PonFood',
       currency: 'ARS',
       storeId: process.env.NUXT_PUBLIC_STORE_ID,
+      imagekitPublicKey: '',
+      imagekitUrlEndpoint: '',
     },
   },
 
