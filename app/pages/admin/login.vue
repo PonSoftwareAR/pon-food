@@ -32,7 +32,7 @@ async function handleLogin() {
   isSubmitting.value = true;
 
   try {
-    await $fetch('/api/admin/auth/login', {
+    const response = await $fetch('/api/admin/auth/login', {
       method: 'POST',
       body: {
         username: username.value.trim(),
@@ -40,9 +40,16 @@ async function handleLogin() {
       },
     });
 
+    console.log('Login response:', response);
+
+    const session = await $fetch('/api/admin/auth/me');
+
+    console.log('Session response:', session);
+
     await navigateTo('/admin');
-  } catch {
-    errorMessage.value = 'Usuario o contraseña incorrectos.';
+  } catch (error) {
+    console.error('Login error:', error);
+    errorMessage.value = 'No se pudo completar el inicio de sesión.';
   } finally {
     isSubmitting.value = false;
   }

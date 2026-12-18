@@ -50,7 +50,7 @@ function generateProductSlug(name: string): string {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event);
+  await requireAdmin(event);
 
   const body = await readValidatedBody(event, schema.parse);
   const db = await getDatabase();

@@ -5,7 +5,7 @@ import { getDatabase } from '../../../utils/mongodb';
 import { requireAdmin } from '../../../utils/admin-auth';
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event);
+  await requireAdmin(event);
 
   const id = getRouterParam(event, 'id');
 

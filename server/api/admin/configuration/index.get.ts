@@ -2,7 +2,7 @@ import { requireAdmin } from '../../../utils/admin-auth';
 import { getStoreConfigDocument } from '../../../utils/store-config';
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event);
+  await requireAdmin(event);
 
   const document = await getStoreConfigDocument();
 

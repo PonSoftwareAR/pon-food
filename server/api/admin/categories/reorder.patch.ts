@@ -10,7 +10,7 @@ const schema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event);
+  await requireAdmin(event);
 
   const body = await readValidatedBody(event, schema.parse);
 

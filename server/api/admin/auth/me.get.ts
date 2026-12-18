@@ -1,7 +1,7 @@
-import { requireAdmin } from '../../../utils/admin-auth';
+import { requireSession } from '../../../utils/admin-auth';
 
-export default defineEventHandler((event) => {
-  const session = requireAdmin(event);
+export default defineEventHandler(async (event) => {
+  const session = await requireSession(event);
 
   return {
     user: session,

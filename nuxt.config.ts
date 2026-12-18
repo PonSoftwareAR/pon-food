@@ -22,8 +22,6 @@ export default defineNuxtConfig({
   runtimeConfig: {
     mongodbUri: '',
     jwtSecret: '',
-    adminUsername: '',
-    adminPasswordHash: '',
     imagekitPrivateKey: '',
 
     public: {

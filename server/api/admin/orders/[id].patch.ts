@@ -38,7 +38,7 @@ function toAdminOrder(order: OrderDocument): Order {
 }
 
 export default defineEventHandler(async (event): Promise<Order> => {
-  requireAdmin(event);
+  await requireAdmin(event);
 
   const publicId = getRouterParam(event, 'id');
 

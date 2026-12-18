@@ -51,7 +51,7 @@ function generateProductSlug(name: string): string {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event);
+  await requireAdmin(event);
 
   const id = getRouterParam(event, 'id');
 
