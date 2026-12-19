@@ -1,7 +1,10 @@
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 
+import type { User } from '../../../models/user';
+
 import { createAdminToken, setAdminSession } from '../../../utils/admin-auth';
+import { getDatabase } from '../../../utils/mongodb';
 
 const loginSchema = z.object({
   username: z.string().trim().min(1).max(100),
@@ -19,39 +22,45 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const config = useRuntimeConfig();
   const { username, password } = result.data;
 
-  if (!config.adminUsername || !config.adminPasswordHash) {
-    throw createError({
-      statusCode: 500,
-      statusMessage: 'Credenciales administrativas no configuradas.',
-    });
-  }
+  const db = await getDatabase();
 
-  const usernameMatches = username === config.adminUsername;
+  const user = await db.collection<User>('users').findOne({
+    username,
+  });
 
-  const passwordMatches = await bcrypt.compare(
-    password,
-    config.adminPasswordHash,
-  );
-
-  if (!usernameMatches || !passwordMatches) {
+  if (!user || !user.isActive) {
     throw createError({
       statusCode: 401,
       statusMessage: 'Usuario o contraseña incorrectos.',
     });
   }
 
-  const token = createAdminToken();
+  const passwordMatches = await bcrypt.compare(password, user.passwordHash);
+
+  if (!passwordMatches) {
+    throw createError({
+      statusCode: 401,
+      statusMessage: 'Usuario o contraseña incorrectos.',
+    });
+  }
+
+  const token = createAdminToken(
+    user._id.toString(),
+    user.role,
+    user.sessionVersion ?? 0,
+  );
 
   setAdminSession(event, token);
 
   return {
     success: true,
     user: {
-      id: 'admin',
-      role: 'admin' as const,
+      id: user._id.toString(),
+      username: user.username,
+      role: user.role,
+      mustChangePassword: user.mustChangePassword,
     },
   };
 });

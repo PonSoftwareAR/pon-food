@@ -20,7 +20,7 @@ const validStatuses: OrderStatus[] = [
 
 export default defineEventHandler(
   async (event): Promise<AdminOrdersResponse> => {
-    requireAdmin(event);
+    await requireAdmin(event);
 
     const query = getQuery(event);
     const status = query.status;

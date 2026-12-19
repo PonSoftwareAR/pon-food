@@ -75,7 +75,7 @@ const configSchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event);
+  await requireAdmin(event);
 
   const body = await readBody(event);
   const result = configSchema.safeParse(body);
