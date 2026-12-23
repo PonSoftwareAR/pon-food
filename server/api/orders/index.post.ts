@@ -4,10 +4,15 @@ import type { Filter } from 'mongodb';
 
 import type { Product } from '../../models/product';
 import type { OrderDocument } from '../../models/order';
-import type { CreateOrderInput, OrderItem } from '../../../shared/types/order';
+import type {
+  CreateOrderInput,
+  OrderItem,
+  PaymentMethod,
+} from '../../../shared/types/order';
 
 import { getDatabase } from '../../utils/mongodb';
-import { storeConfig } from '../../../shared/config/store';
+import { getStoreConfigDocument } from '../../utils/store-config';
+import { getStoreOpeningStatus } from '../../../shared/utils/store-opening';
 
 function validationError(message: string): never {
   throw createError({
@@ -55,23 +60,6 @@ export default defineEventHandler(async (event) => {
   const fulfillmentType = body.fulfillment.type;
 
   if (
-    fulfillmentType === 'delivery' &&
-    !storeConfig.ordering.delivery.enabled
-  ) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'El delivery no está disponible.',
-    });
-  }
-
-  if (fulfillmentType === 'pickup' && !storeConfig.ordering.pickup.enabled) {
-    throw createError({
-      statusCode: 409,
-      statusMessage: 'El retiro en el local no está disponible.',
-    });
-  }
-
-  if (
     body.fulfillment.address !== undefined &&
     typeof body.fulfillment.address !== 'string'
   ) {
@@ -97,6 +85,28 @@ export default defineEventHandler(async (event) => {
     validationError('Las observaciones no pueden superar los 500 caracteres.');
   }
 
+  // 2. Validar método de pago.
+  const paymentMethod = body.paymentMethod;
+
+  if (!['cash', 'bank-transfer'].includes(paymentMethod)) {
+    validationError('Seleccioná un método de pago válido.');
+  }
+
+  const cashReceivedAmount = body.cashReceivedAmount;
+
+  if (
+    cashReceivedAmount !== undefined &&
+    (paymentMethod !== 'cash' ||
+      typeof cashReceivedAmount !== 'number' ||
+      !Number.isSafeInteger(cashReceivedAmount) ||
+      cashReceivedAmount <= 0)
+  ) {
+    validationError(
+      'El importe indicado para el pago en efectivo no es válido.',
+    );
+  }
+
+  // 3. Validar líneas del carrito.
   if (
     !Array.isArray(body.items) ||
     body.items.length === 0 ||
@@ -105,7 +115,6 @@ export default defineEventHandler(async (event) => {
     validationError('El pedido no contiene productos válidos.');
   }
 
-  // 2. Validar líneas del carrito.
   for (const item of body.items) {
     if (
       !item ||
@@ -130,7 +139,53 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 3. Consultar los productos en MongoDB.
+  // 4. Consultar configuración actual del local.
+  const storeConfig = await getStoreConfigDocument();
+
+  const openingStatus = getStoreOpeningStatus(storeConfig);
+
+  if (!openingStatus.isOpen) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'El local está cerrado y no está recibiendo pedidos.',
+    });
+  }
+
+  if (
+    fulfillmentType === 'delivery' &&
+    !storeConfig.ordering.delivery.enabled
+  ) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'El delivery no está disponible.',
+    });
+  }
+
+  if (fulfillmentType === 'pickup' && !storeConfig.ordering.pickup.enabled) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'El retiro en el local no está disponible.',
+    });
+  }
+
+  if (paymentMethod === 'cash' && !storeConfig.paymentMethods.cash) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'El pago en efectivo no está disponible.',
+    });
+  }
+
+  if (
+    paymentMethod === 'bank-transfer' &&
+    !storeConfig.paymentMethods.bankTransfer.enabled
+  ) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'La transferencia bancaria no está disponible.',
+    });
+  }
+
+  // 5. Consultar los productos en MongoDB.
   const db = await getDatabase();
 
   const slugs = [...new Set(body.items.map((item) => item.productSlug.trim()))];
@@ -156,7 +211,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // 4. Validar opciones y calcular los importes.
+  // 6. Validar opciones y calcular los importes.
   const orderItems: OrderItem[] = body.items.map((item) => {
     const product = productsBySlug.get(item.productSlug.trim());
 
@@ -251,9 +306,35 @@ export default defineEventHandler(async (event) => {
     };
   });
 
-  // 5. Calcular totales desde el servidor.
+  // 7. Calcular totales desde el servidor.
   const subtotal = orderItems.reduce((total, item) => total + item.subtotal, 0);
 
+  const deliveryFee =
+    fulfillmentType === 'delivery' ? storeConfig.ordering.delivery.fee : 0;
+
+  if (!Number.isSafeInteger(deliveryFee) || deliveryFee < 0) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'El costo de envío configurado no es válido.',
+    });
+  }
+
+  const total = subtotal + deliveryFee;
+
+  if (!Number.isSafeInteger(total)) {
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'El total del pedido no es válido.',
+    });
+  }
+
+  if (cashReceivedAmount !== undefined && cashReceivedAmount < total) {
+    validationError(
+      'El importe indicado para el pago en efectivo no puede ser inferior al total del pedido.',
+    );
+  }
+
+  // 8. Generar número de pedido.
   const counter = await db
     .collection<{ _id: string; sequence: number }>('counters')
     .findOneAndUpdate(
@@ -274,15 +355,19 @@ export default defineEventHandler(async (event) => {
 
   const orderNumber = counter.sequence;
 
-  const deliveryFee =
-    fulfillmentType === 'delivery' ? storeConfig.ordering.delivery.fee : 0;
-
-  const total = subtotal + deliveryFee;
-
-  // 6. Construir y guardar el pedido.
+  // 9. Construir y guardar el pedido.
   const now = new Date();
   const orderId = new ObjectId();
   const publicId = randomUUID();
+
+  const payment = {
+    method: paymentMethod as PaymentMethod,
+    status:
+      paymentMethod === 'cash'
+        ? ('pending' as const)
+        : ('awaiting-verification' as const),
+    ...(cashReceivedAmount !== undefined ? { cashReceivedAmount } : {}),
+  };
 
   const order: OrderDocument = {
     _id: orderId,
@@ -299,6 +384,8 @@ export default defineEventHandler(async (event) => {
       ...(fulfillmentType === 'delivery' ? { address } : {}),
     },
 
+    payment,
+
     items: orderItems,
     subtotal,
     deliveryFee,
@@ -313,7 +400,7 @@ export default defineEventHandler(async (event) => {
 
   await db.collection<OrderDocument>('orders').insertOne(order);
 
-  // 7. Respuesta para el checkout.
+  // 10. Respuesta para el checkout.
   return {
     id: publicId,
     orderNumber: `#${String(orderNumber).padStart(4, '0')}`,

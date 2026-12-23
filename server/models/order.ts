@@ -2,6 +2,7 @@ import type { ObjectId } from 'mongodb';
 import type {
   FulfillmentType,
   OrderItem,
+  OrderPayment,
   OrderStatus,
 } from '../../shared/types/order';
 
@@ -19,6 +20,8 @@ export interface OrderDocument {
     type: FulfillmentType;
     address?: string;
   };
+
+  payment: OrderPayment;
 
   items: OrderItem[];
 

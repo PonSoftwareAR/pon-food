@@ -7,6 +7,16 @@ export type OrderStatus =
   | 'rejected'
   | 'completed';
 
+export type PaymentMethod = 'cash' | 'bank-transfer';
+
+export type PaymentStatus = 'pending' | 'awaiting-verification' | 'verified';
+
+export interface OrderPayment {
+  method: PaymentMethod;
+  status: PaymentStatus;
+  cashReceivedAmount?: number;
+}
+
 export interface CreateOrderItemInput {
   productSlug: string;
   quantity: number;
@@ -26,6 +36,9 @@ export interface CreateOrderInput {
     type: FulfillmentType;
     address?: string;
   };
+
+  paymentMethod: PaymentMethod;
+  cashReceivedAmount?: number;
 
   notes?: string;
   items: CreateOrderItemInput[];
@@ -67,6 +80,8 @@ export interface Order {
     address?: string;
   };
 
+  payment: OrderPayment;
+
   items: OrderItem[];
 
   subtotal: number;
@@ -95,6 +110,7 @@ export interface OrderTrackingResponse {
   fulfillment: {
     type: FulfillmentType;
   };
+  payment: OrderPayment;
   items: OrderItem[];
   subtotal: number;
   deliveryFee: number;

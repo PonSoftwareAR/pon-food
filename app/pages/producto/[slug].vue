@@ -13,6 +13,7 @@ import type { SelectedOption } from '~/types/cart';
 
 const route = useRoute();
 const cart = useCartStore();
+const { isOpen, pending: settingsPending } = await useStoreSettings();
 
 const quantity = ref(1);
 
@@ -91,7 +92,12 @@ const totalPrice = computed(() => {
 });
 
 const canAddToCart = computed(
-  () => !!product.value && product.value.isAvailable && isSelectionValid.value,
+  () =>
+    !!product.value &&
+    product.value.isAvailable &&
+    isSelectionValid.value &&
+    isOpen.value &&
+    !settingsPending.value,
 );
 
 const addedToCart = ref(false);
@@ -129,7 +135,7 @@ function handleCartAction() {
     }
     navigateTo('/carrito');
   } else {
-    cart.addItem(cartProduct, selectedOptions.value);
+    cart.addItem(cartProduct, selectedOptions.value, quantity.value);
     navigateTo('/');
   }
 }
@@ -239,6 +245,17 @@ watch(
           Producto no disponible actualmente.
         </div>
 
+        <div
+          v-if="!settingsPending && !isOpen"
+          class="mt-4 rounded-lg bg-amber-50 px-3 py-3 text-sm text-amber-800"
+        >
+          <p class="font-semibold">El local está cerrado.</p>
+          <p class="mt-1">
+            Podés consultar los detalles de este producto, pero no agregarlo al
+            carrito hasta que retomemos la atención.
+          </p>
+        </div>
+
         <!-- Selector de cantidad -->
         <div
           class="mt-6 flex items-center justify-between border-t border-stone-100 pt-4"
@@ -319,6 +336,10 @@ watch(
           {{ isEditing ? 'Guardar cambios' : 'Agregar al carrito' }} ·
           {{ formatPrice(totalPrice) }}
         </button>
+
+        <p v-if="settingsPending" class="text-center text-xs text-stone-500">
+          Consultando disponibilidad del local...
+        </p>
 
         <NuxtLink
           v-if="addedToCart"
