@@ -57,6 +57,7 @@ export default defineEventHandler(
               : order.orderNumber,
           customer: order.customer,
           fulfillment: order.fulfillment,
+          payment: order.payment ?? null,
           items: order.items,
           subtotal: order.subtotal,
           deliveryFee: order.deliveryFee,

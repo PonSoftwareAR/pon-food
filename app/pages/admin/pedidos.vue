@@ -157,6 +157,31 @@ async function updateOrderStatus(order: Order, status: OrderStatus) {
   }
 }
 
+async function confirmOrderPayment(order: Order) {
+  if (updatingOrderId.value || order.payment.status === 'verified') {
+    return;
+  }
+
+  updatingOrderId.value = order.id;
+  errorMessage.value = '';
+
+  try {
+    await $fetch<Order>(`/api/admin/orders/${order.id}`, {
+      method: 'PATCH',
+      body: {
+        paymentStatus: 'verified',
+      },
+    });
+
+    await fetchOrders();
+  } catch (error: any) {
+    errorMessage.value =
+      error?.data?.statusMessage || 'No pudimos confirmar el pago.';
+  } finally {
+    updatingOrderId.value = null;
+  }
+}
+
 function statusLabel(status: OrderStatus) {
   const labels: Record<OrderStatus, string> = {
     pending: 'Pendiente',
@@ -207,6 +232,38 @@ function fulfillmentLabel(order: Order) {
   return order.fulfillment.type === 'delivery'
     ? 'Delivery'
     : 'Retiro en el local';
+}
+
+function paymentMethodLabel(method: 'cash' | 'bank-transfer') {
+  return method === 'cash' ? 'Efectivo' : 'Transferencia';
+}
+
+function paymentStatusLabel(
+  method: 'cash' | 'bank-transfer',
+  status: 'pending' | 'awaiting-verification' | 'verified',
+) {
+  if (status === 'verified') return 'Verificado';
+
+  if (method === 'cash') return 'A cobrar';
+
+  return status === 'awaiting-verification'
+    ? 'Pendiente de verificación'
+    : 'Pendiente';
+}
+
+function paymentStatusClasses(
+  method: 'cash' | 'bank-transfer',
+  status: 'pending' | 'awaiting-verification' | 'verified',
+) {
+  if (status === 'verified') {
+    return 'bg-emerald-100 text-emerald-800';
+  }
+
+  if (method === 'cash') {
+    return 'bg-amber-100 text-amber-800';
+  }
+
+  return 'bg-blue-100 text-blue-800';
 }
 
 function canAccept(order: Order) {
@@ -460,6 +517,48 @@ onUnmounted(() => {
             <span>{{ fulfillmentLabel(order) }}</span>
           </div>
 
+          <!-- Información del pago -->
+          <div class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="font-medium text-stone-700">Pago:</span>
+
+            <span class="text-stone-600">
+              {{ paymentMethodLabel(order.payment.method) }}
+            </span>
+
+            <span
+              class="rounded-full px-2.5 py-1 text-xs font-semibold"
+              :class="
+                paymentStatusClasses(order.payment.method, order.payment.status)
+              "
+            >
+              {{
+                paymentStatusLabel(order.payment.method, order.payment.status)
+              }}
+            </span>
+
+            <button
+              v-if="order.payment.status !== 'verified'"
+              type="button"
+              @click="confirmOrderPayment(order)"
+              :disabled="updatingOrderId !== null"
+              class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <LoaderCircle
+                v-if="updatingOrderId === order.id"
+                :size="14"
+                class="animate-spin"
+              />
+
+              <span>
+                {{
+                  updatingOrderId === order.id
+                    ? 'Confirmando...'
+                    : 'Confirmar pago'
+                }}
+              </span>
+            </button>
+          </div>
+
           <p
             v-if="
               order.fulfillment.type === 'delivery' && order.fulfillment.address
@@ -578,16 +677,6 @@ onUnmounted(() => {
           </button>
 
           <button
-            v-if="canReject(order)"
-            type="button"
-            @click="updateOrderStatus(order, 'rejected')"
-            :disabled="updatingOrderId === order.id"
-            class="py-3 px-4 rounded-lg border border-red-200 text-red-700 text-sm font-semibold hover:bg-red-50 disabled:opacity-50"
-          >
-            Rechazar
-          </button>
-
-          <button
             v-if="canMarkReady(order)"
             type="button"
             @click="updateOrderStatus(order, 'ready')"
@@ -595,6 +684,16 @@ onUnmounted(() => {
             class="flex-1 py-3 px-4 rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
           >
             Marcar como listo
+          </button>
+
+          <button
+            v-if="canReject(order)"
+            type="button"
+            @click="updateOrderStatus(order, 'rejected')"
+            :disabled="updatingOrderId === order.id"
+            class="py-3 px-4 rounded-lg border border-red-200 text-red-700 text-sm font-semibold hover:bg-red-50 disabled:opacity-50"
+          >
+            Rechazar
           </button>
 
           <button

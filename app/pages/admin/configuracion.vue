@@ -464,11 +464,11 @@ onBeforeRouteLeave(() => {
                       v-model="config.opening.schedule[day.key].enabled"
                       type="checkbox"
                       class="w-4 h-4 accent-stone-900"
-                      id="day-of-week"
+                      :id="`day-of-week-${day.key}`"
                     />
 
                     <label
-                      for="day-of-week"
+                      :for="`day-of-week-${day.key}`"
                       class="text-sm font-semibold text-stone-800"
                     >
                       {{ day.label }}

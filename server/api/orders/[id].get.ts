@@ -31,6 +31,7 @@ export default defineEventHandler(
           orderNumber: 1,
           status: 1,
           fulfillment: 1,
+          payment: 1,
           items: 1,
           subtotal: 1,
           deliveryFee: 1,
@@ -56,6 +57,7 @@ export default defineEventHandler(
       fulfillment: {
         type: order.fulfillment.type,
       },
+      payment: order.payment ?? null,
       items: order.items,
       subtotal: order.subtotal,
       deliveryFee: order.deliveryFee,

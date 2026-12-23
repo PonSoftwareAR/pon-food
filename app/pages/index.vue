@@ -17,6 +17,16 @@ const {
   error: menuError,
 } = await useFetch<MenuResponse>('/api/menu');
 
+const {
+  config: storeConfig,
+  pending: settingsPending,
+  openingStatus,
+  isOpen,
+  statusLabel,
+  statusDescription,
+  availableServices,
+} = await useStoreSettings();
+
 const searchQuery = ref('');
 const activeCategory = ref('');
 
@@ -172,18 +182,76 @@ function clearSearch() {
 
     <div class="mx-auto max-w-6xl">
       <!-- Información del local -->
-      <section class="border-b border-stone-200 px-4 py-3">
-        <div class="flex items-center gap-5 text-xs text-stone-500">
-          <span class="flex items-center gap-1.5">
-            <MapPin :size="15" />
-            Delivery y retiro
-          </span>
+      <section class="border-b border-stone-200 px-4 py-4">
+        <div v-if="storeConfig" class="space-y-3">
+          <div>
+            <h2 class="font-semibold text-stone-900">
+              {{ storeConfig.name }}
+            </h2>
 
-          <span class="flex items-center gap-1.5">
-            <Clock3 :size="15" />
-            Consultar horarios
-          </span>
+            <div
+              class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500"
+            >
+              <span
+                v-if="storeConfig.address"
+                class="flex items-center gap-1.5"
+              >
+                <MapPin :size="14" />
+                {{ storeConfig.address }}
+              </span>
+
+              <a
+                v-if="storeConfig.phone"
+                :href="`tel:${storeConfig.phone}`"
+                class="flex items-center gap-1.5 hover:text-stone-800"
+              >
+                {{ storeConfig.phone }}
+              </a>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              v-if="!settingsPending"
+              :class="
+                isOpen
+                  ? 'bg-green-100 text-green-800'
+                  : 'bg-red-100 text-red-800'
+              "
+              class="rounded-full px-2.5 py-1 text-xs font-semibold"
+            >
+              {{ statusLabel }}
+            </span>
+
+            <span
+              v-for="service in availableServices"
+              :key="service"
+              class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600"
+            >
+              {{ service }}
+            </span>
+          </div>
+
+          <p class="text-xs text-stone-500">
+            {{ statusDescription }}
+          </p>
+
+          <div
+            v-if="!isOpen && !settingsPending"
+            class="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800"
+          >
+            Podés consultar nuestro menú, pero no estamos tomando pedidos en
+            este momento.
+          </div>
         </div>
+
+        <p v-else class="text-xs text-stone-500">
+          {{
+            settingsPending
+              ? 'Cargando información del local...'
+              : 'No pudimos cargar la información del local.'
+          }}
+        </p>
       </section>
 
       <!-- Menú -->

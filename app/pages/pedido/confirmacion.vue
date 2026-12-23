@@ -19,6 +19,7 @@ definePageMeta({
 });
 
 const route = useRoute();
+const { config: storeConfig } = await useStoreSettings();
 
 const orderId = computed(() => {
   const value = route.query.orderId;
@@ -88,7 +89,7 @@ function isStepCompleted(index: number) {
 }
 
 function isStepActive(index: number) {
-  return currentStep.value === index;
+  return order.value?.status !== 'completed' && currentStep.value === index;
 }
 
 function formatPrice(value: number) {
@@ -320,6 +321,56 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- Datos de transferencia -->
+      <section
+        v-if="order.payment?.method === 'bank-transfer'"
+        class="mt-6 rounded-2xl border border-blue-200 bg-blue-50 p-5 sm:p-6"
+      >
+        <h2 class="font-semibold text-stone-900">
+          Datos para la transferencia
+        </h2>
+
+        <p class="mt-2 text-sm text-stone-600">
+          Realizá la transferencia utilizando el siguiente alias:
+        </p>
+
+        <div
+          v-if="storeConfig?.paymentMethods.bankTransfer.alias"
+          class="mt-4 rounded-xl border border-blue-200 bg-white p-4"
+        >
+          <p class="text-xs font-medium text-stone-500">Alias</p>
+
+          <p
+            class="mt-1 break-all text-lg font-bold tracking-wide text-stone-900"
+          >
+            {{ storeConfig.paymentMethods.bankTransfer.alias }}
+          </p>
+        </div>
+
+        <p v-else class="mt-3 text-sm text-amber-700">
+          El local todavía no tiene configurado un alias de transferencia.
+          Comunicate con el comercio para obtener los datos de pago.
+        </p>
+
+        <p class="mt-3 text-sm text-stone-600">
+          Una vez que realices la transferencia, por favor enviá un mensaje por
+          WhatsApp al:
+        </p>
+
+        <p v-if="storeConfig?.phone" class="mt-1 font-semibold text-stone-900">
+          {{ storeConfig.phone }}
+        </p>
+
+        <p v-else class="mt-1 text-sm text-amber-700">
+          Comunicate con el local para enviar el comprobante.
+        </p>
+
+        <p class="mt-2 text-xs text-stone-500">
+          Tu pago quedará pendiente de verificación hasta que el local confirme
+          la recepción.
+        </p>
       </section>
 
       <!-- Error de actualización -->

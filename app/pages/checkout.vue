@@ -2,32 +2,36 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Banknote,
   Bike,
   Check,
+  CheckCircle2,
+  CreditCard,
+  Landmark,
+  LoaderCircle,
   MapPin,
+  MessageSquare,
+  Phone,
   ShoppingBag,
   Store,
   User,
-  Phone,
-  MessageSquare,
-  LoaderCircle,
-  CheckCircle2,
 } from 'lucide-vue-next';
 
 import type {
   CreateOrderInput,
   CreateOrderResponse,
+  FulfillmentType,
+  PaymentMethod,
 } from '~~/shared/types/order';
-
-import { storeConfig } from '~~/shared/config/store';
 
 definePageMeta({
   layout: 'checkout',
 });
 
-type FulfillmentType = 'delivery' | 'pickup';
-
 const cart = useCartStore();
+
+const { config: storeConfig, pending: settingsPending } =
+  await useStoreSettings();
 
 const isSubmitting = ref(false);
 const submitError = ref('');
@@ -40,16 +44,59 @@ const customerAddress = ref('');
 const customerNotes = ref('');
 
 // Fulfillment
-const availableDelivery = storeConfig.ordering.delivery.enabled;
-const availablePickup = storeConfig.ordering.pickup.enabled;
+const availableDelivery = computed(
+  () => storeConfig.value?.ordering.delivery.enabled ?? false,
+);
 
-const fulfillmentType = ref<FulfillmentType>(
-  availableDelivery ? 'delivery' : 'pickup',
+const availablePickup = computed(
+  () => storeConfig.value?.ordering.pickup.enabled ?? false,
+);
+
+const fulfillmentType = ref<FulfillmentType>('delivery');
+
+watch(
+  availableDelivery,
+  (delivery) => {
+    if (!delivery && availablePickup.value) {
+      fulfillmentType.value = 'pickup';
+    }
+  },
+  { immediate: true },
+);
+
+// Payment
+const availableCash = computed(
+  () => storeConfig.value?.paymentMethods.cash ?? false,
+);
+
+const availableBankTransfer = computed(
+  () => storeConfig.value?.paymentMethods.bankTransfer.enabled ?? false,
+);
+
+const availableMercadoPago = computed(
+  () => storeConfig.value?.paymentMethods.mercadoPago ?? false,
+);
+
+const paymentMethod = ref<PaymentMethod>('cash');
+const cashReceivedAmount = ref('');
+
+watch(
+  [availableCash, availableBankTransfer],
+  ([cash, bankTransfer]) => {
+    if (!cash && bankTransfer) {
+      paymentMethod.value = 'bank-transfer';
+    } else if (cash && !bankTransfer) {
+      paymentMethod.value = 'cash';
+    }
+  },
+  { immediate: true },
 );
 
 // Prices
 const deliveryFee = computed(() =>
-  fulfillmentType.value === 'delivery' ? storeConfig.ordering.delivery.fee : 0,
+  fulfillmentType.value === 'delivery'
+    ? (storeConfig.value?.ordering.delivery.fee ?? 0)
+    : 0,
 );
 
 const total = computed(() => cart.subtotal + deliveryFee.value);
@@ -63,10 +110,46 @@ const formatPrice = (price: number) =>
   }).format(price);
 
 async function submitOrder() {
-  if (isSubmitting.value || cart.isEmpty) return;
+  if (
+    isSubmitting.value ||
+    cart.isEmpty ||
+    settingsPending.value ||
+    !storeConfig.value
+  ) {
+    return;
+  }
+
+  submitError.value = '';
+
+  if (
+    (fulfillmentType.value === 'delivery' && !availableDelivery.value) ||
+    (fulfillmentType.value === 'pickup' && !availablePickup.value)
+  ) {
+    submitError.value = 'La modalidad seleccionada ya no está disponible.';
+    return;
+  }
+
+  if (
+    (paymentMethod.value === 'cash' && !availableCash.value) ||
+    (paymentMethod.value === 'bank-transfer' && !availableBankTransfer.value)
+  ) {
+    submitError.value = 'El método de pago seleccionado no está disponible.';
+    return;
+  }
+
+  let receivedAmount: number | undefined;
+
+  if (paymentMethod.value === 'cash' && cashReceivedAmount.value) {
+    receivedAmount = Number(cashReceivedAmount.value);
+
+    if (!Number.isSafeInteger(receivedAmount) || receivedAmount < total.value) {
+      submitError.value =
+        'El importe ingresado debe ser un número válido y no puede ser menor al total del pedido.';
+      return;
+    }
+  }
 
   isSubmitting.value = true;
-  submitError.value = '';
 
   const payload: CreateOrderInput = {
     customer: {
@@ -80,6 +163,12 @@ async function submitOrder() {
         ? { address: customerAddress.value }
         : {}),
     },
+
+    paymentMethod: paymentMethod.value,
+
+    ...(receivedAmount !== undefined
+      ? { cashReceivedAmount: receivedAmount }
+      : {}),
 
     ...(customerNotes.value ? { notes: customerNotes.value } : {}),
 
@@ -206,6 +295,17 @@ async function submitOrder() {
       </NuxtLink>
     </div>
 
+    <div
+      v-else-if="settingsPending"
+      class="rounded-2xl border border-stone-200 bg-white px-6 py-12 text-center shadow-sm"
+    >
+      <LoaderCircle
+        :size="28"
+        class="mx-auto mb-3 animate-spin text-orange-600"
+      />
+      <p class="text-sm text-stone-500">Cargando configuración del local...</p>
+    </div>
+
     <form v-else class="space-y-5" @submit.prevent="submitOrder">
       <!-- Fulfillment -->
       <section
@@ -258,8 +358,19 @@ async function submitOrder() {
                 Te lo llevamos a tu domicilio.
               </p>
 
-              <p class="mt-2 text-xs font-semibold text-stone-700">
-                {{ formatPrice(storeConfig.ordering.delivery.fee) }}
+              <p
+                class="mt-2 text-xs font-semibold"
+                :class="
+                  storeConfig!.ordering.delivery.fee === 0
+                    ? 'text-green-700'
+                    : 'text-stone-700'
+                "
+              >
+                {{
+                  storeConfig!.ordering.delivery.fee > 0
+                    ? formatPrice(storeConfig!.ordering.delivery.fee)
+                    : 'Sin costo adicional'
+                }}
               </p>
             </div>
           </button>
@@ -422,6 +533,163 @@ async function submitOrder() {
               />
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- Payment method -->
+      <section
+        class="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5"
+      >
+        <div class="mb-4 flex items-center gap-2">
+          <CreditCard :size="19" class="text-orange-600" />
+          <h2 class="font-semibold text-stone-900">¿Cómo vas a pagar?</h2>
+        </div>
+
+        <div class="space-y-3">
+          <!-- Cash -->
+          <button
+            v-if="availableCash"
+            type="button"
+            class="flex w-full items-center gap-3 rounded-xl border p-4 text-left transition"
+            :class="
+              paymentMethod === 'cash'
+                ? 'border-orange-500 bg-orange-50 ring-1 ring-orange-500'
+                : 'border-stone-200 hover:border-stone-300'
+            "
+            @click="paymentMethod = 'cash'"
+          >
+            <div
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+              :class="
+                paymentMethod === 'cash'
+                  ? 'bg-orange-100 text-orange-600'
+                  : 'bg-stone-100 text-stone-500'
+              "
+            >
+              <Banknote :size="21" />
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-stone-900">Efectivo</span>
+                <Check
+                  v-if="paymentMethod === 'cash'"
+                  :size="18"
+                  class="text-orange-600"
+                />
+              </div>
+              <p class="mt-1 text-xs text-stone-500">
+                Pagás cuando recibís o retirás tu pedido.
+              </p>
+            </div>
+          </button>
+
+          <!-- Bank transfer -->
+          <button
+            v-if="availableBankTransfer"
+            type="button"
+            class="flex w-full items-center gap-3 rounded-xl border p-4 text-left transition"
+            :class="
+              paymentMethod === 'bank-transfer'
+                ? 'border-orange-500 bg-orange-50 ring-1 ring-orange-500'
+                : 'border-stone-200 hover:border-stone-300'
+            "
+            @click="paymentMethod = 'bank-transfer'"
+          >
+            <div
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+              :class="
+                paymentMethod === 'bank-transfer'
+                  ? 'bg-orange-100 text-orange-600'
+                  : 'bg-stone-100 text-stone-500'
+              "
+            >
+              <Landmark :size="21" />
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-stone-900">Transferencia</span>
+                <Check
+                  v-if="paymentMethod === 'bank-transfer'"
+                  :size="18"
+                  class="text-orange-600"
+                />
+              </div>
+              <p class="mt-1 text-xs text-stone-500">
+                Te compartiremos los datos para transferir al confirmar.
+              </p>
+            </div>
+          </button>
+
+          <!-- MercadoPago -->
+          <div
+            v-if="availableMercadoPago"
+            class="flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50 p-4 opacity-70"
+          >
+            <div
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-500"
+            >
+              <CreditCard :size="21" />
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <span class="font-semibold text-stone-700">MercadoPago</span>
+              <p class="mt-1 text-xs text-stone-500">Próximamente</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cash received amount -->
+        <div
+          v-if="paymentMethod === 'cash'"
+          class="mt-4 border-t border-stone-100 pt-4"
+        >
+          <label
+            for="cashReceivedAmount"
+            class="mb-1.5 block text-sm font-medium text-stone-700"
+          >
+            Decinos con cuánto pagás
+            <span class="font-normal text-stone-400">(opcional)</span>
+          </label>
+
+          <div class="relative">
+            <span
+              class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-stone-400"
+            >
+              $
+            </span>
+
+            <input
+              id="cashReceivedAmount"
+              v-model.trim="cashReceivedAmount"
+              type="number"
+              min="1"
+              step="1"
+              inputmode="numeric"
+              placeholder="Ej: 20000"
+              class="w-full rounded-xl border border-stone-200 py-3 pl-8 pr-3.5 text-sm outline-none transition placeholder:text-stone-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+            />
+          </div>
+
+          <p class="mt-2 text-xs text-stone-500">
+            Si necesitás cambio, indicá cuánto dinero vas a entregar.
+          </p>
+
+          <p
+            v-if="cashReceivedAmount && Number(cashReceivedAmount) >= total"
+            class="mt-2 text-sm font-medium text-green-700"
+          >
+            Vuelto estimado:
+            {{ formatPrice(Number(cashReceivedAmount) - total) }}
+          </p>
+
+          <p
+            v-else-if="cashReceivedAmount && Number(cashReceivedAmount) < total"
+            class="mt-2 text-xs text-red-600"
+          >
+            El importe debe ser igual o mayor al total del pedido.
+          </p>
         </div>
       </section>
 

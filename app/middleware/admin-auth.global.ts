@@ -10,7 +10,25 @@ export default defineNuxtRouteMiddleware(async (to) => {
   try {
     const requestFetch = useRequestFetch();
 
-    await requestFetch('/api/admin/auth/me');
+    const response = await requestFetch<{
+      user: {
+        id: string;
+        username: string;
+        role: 'admin' | 'seller';
+        mustChangePassword: boolean;
+      };
+    }>('/api/admin/auth/me');
+
+    const mustChangePassword = response.user.mustChangePassword;
+    const isChangePasswordPage = to.path === '/admin/cambiar-password';
+
+    if (mustChangePassword && !isChangePasswordPage) {
+      return navigateTo('/admin/cambiar-password');
+    }
+
+    if (!mustChangePassword && isChangePasswordPage) {
+      return navigateTo('/admin');
+    }
   } catch {
     return navigateTo('/admin/login');
   }

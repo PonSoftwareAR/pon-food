@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
-import type { JwtPayload } from 'jsonwebtoken';
 import { ObjectId } from 'mongodb';
+import type { JwtPayload } from 'jsonwebtoken';
+import type { H3Event } from 'h3';
 
 import type { User, UserRole } from '../models/user';
 import { getDatabase } from './mongodb';

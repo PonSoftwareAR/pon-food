@@ -174,15 +174,18 @@ export const useCartStore = defineStore('cart', () => {
   function addItem(
     product: CartProduct,
     selectedOptions: SelectedOption[] = [],
+    quantity: number = 1,
   ) {
     checkExpiration();
+
+    if (!Number.isInteger(quantity) || quantity < 1) return;
 
     const itemId = createItemId(product, selectedOptions);
 
     const existingItem = items.value.find((item) => item.id === itemId);
 
     if (existingItem) {
-      existingItem.quantity++;
+      existingItem.quantity += quantity;
     } else {
       const unitPrice =
         product.price +
@@ -193,7 +196,7 @@ export const useCartStore = defineStore('cart', () => {
         product,
         selectedOptions,
         unitPrice,
-        quantity: 1,
+        quantity,
       });
     }
 
