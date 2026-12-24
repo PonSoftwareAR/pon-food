@@ -37,6 +37,7 @@ export default defineNuxtConfig({
     registerType: 'prompt',
 
     manifest: {
+      id: '/',
       name: 'PonFood',
       short_name: 'PonFood',
       description: 'Pedí tus comidas favoritas online.',
@@ -50,14 +51,20 @@ export default defineNuxtConfig({
 
       icons: [
         {
-          src: '/icons/icon-192.webp',
+          src: '/icons/icon-192.png',
           sizes: '192x192',
           type: 'image/png',
         },
         {
-          src: '/icons/icon-512.webp',
+          src: '/icons/icon-512.png',
           sizes: '512x512',
           type: 'image/png',
+        },
+        {
+          src: '/icons/icon-512-maskable.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'maskable',
         },
       ],
     },
