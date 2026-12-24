@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
+import ImageUploader from '~/components/images/ImageUploader.vue';
 import {
   Store,
   Clock3,
@@ -302,18 +303,15 @@ onBeforeRouteLeave(() => {
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-stone-700 mb-1.5">
-              URL del logo
-            </label>
-            <input
+            <ImageUploader
               v-model="config.logoUrl"
-              type="url"
-              maxlength="2048"
-              placeholder="https://..."
-              class="w-full px-3.5 py-3 rounded-xl border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-stone-900"
+              folder="logos"
+              label="Logo del local"
             />
-            <p class="text-xs text-stone-400 mt-1.5">
-              Por ahora podés ingresar una URL de imagen.
+
+            <p class="mt-2 text-xs text-stone-400">
+              Recomendamos utilizar una imagen cuadrada o con fondo
+              transparente.
             </p>
           </div>
 
