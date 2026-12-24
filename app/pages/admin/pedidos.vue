@@ -35,6 +35,9 @@ const isRefreshing = ref(false);
 const updatingOrderId = ref<string | null>(null);
 const errorMessage = ref('');
 
+const rejectionOrder = ref<Order | null>(null);
+const rejectedReason = ref('');
+
 let refreshInterval: ReturnType<typeof setInterval> | undefined;
 
 const filters: { label: string; value: StatusFilter }[] = [
@@ -118,22 +121,15 @@ watch(selectedStatus, () => {
   fetchOrders();
 });
 
-async function updateOrderStatus(order: Order, status: OrderStatus) {
-  if (updatingOrderId.value) return;
+async function updateOrderStatus(
+  order: Order,
+  status: OrderStatus,
+  rejectedReason?: string,
+): Promise<boolean> {
+  if (updatingOrderId.value) return false;
 
-  let rejectedReason: string | undefined;
-
-  if (status === 'rejected') {
-    const reason = window.prompt('Ingresá el motivo del rechazo:');
-
-    if (reason === null) return;
-
-    rejectedReason = reason.trim();
-
-    if (!rejectedReason) {
-      window.alert('Tenés que ingresar un motivo para rechazar el pedido.');
-      return;
-    }
+  if (status === 'rejected' && !rejectedReason?.trim()) {
+    return false;
   }
 
   updatingOrderId.value = order.id;
@@ -144,16 +140,49 @@ async function updateOrderStatus(order: Order, status: OrderStatus) {
       method: 'PATCH',
       body: {
         status,
-        ...(rejectedReason ? { rejectedReason } : {}),
+        ...(status === 'rejected'
+          ? { rejectedReason: rejectedReason!.trim() }
+          : {}),
       },
     });
 
     await fetchOrders();
+
+    return true;
   } catch (error: any) {
     errorMessage.value =
       error?.data?.statusMessage || 'No pudimos actualizar el pedido.';
+
+    return false;
   } finally {
     updatingOrderId.value = null;
+  }
+}
+
+function openRejectionModal(order: Order) {
+  if (updatingOrderId.value) return;
+
+  rejectionOrder.value = order;
+  rejectedReason.value = '';
+}
+
+function closeRejectionModal() {
+  if (updatingOrderId.value) return;
+
+  rejectionOrder.value = null;
+  rejectedReason.value = '';
+}
+
+async function confirmRejection() {
+  const order = rejectionOrder.value;
+  const reason = rejectedReason.value.trim();
+
+  if (!order || !reason || updatingOrderId.value) return;
+
+  const success = await updateOrderStatus(order, 'rejected', reason);
+
+  if (success) {
+    closeRejectionModal();
   }
 }
 
@@ -689,8 +718,8 @@ onUnmounted(() => {
           <button
             v-if="canReject(order)"
             type="button"
-            @click="updateOrderStatus(order, 'rejected')"
-            :disabled="updatingOrderId === order.id"
+            @click="openRejectionModal(order)"
+            :disabled="updatingOrderId !== null"
             class="py-3 px-4 rounded-lg border border-red-200 text-red-700 text-sm font-semibold hover:bg-red-50 disabled:opacity-50"
           >
             Rechazar
@@ -717,4 +746,119 @@ onUnmounted(() => {
       </article>
     </div>
   </div>
+
+  <!-- Modal de rechazo -->
+  <Teleport to="body">
+    <div
+      v-if="rejectionOrder"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4 backdrop-blur-sm"
+      @click.self="closeRejectionModal"
+      @keydown.esc="closeRejectionModal"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rejection-modal-title"
+        class="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
+      >
+        <!-- Encabezado -->
+        <div class="border-b border-stone-100 px-5 py-4">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p
+                class="text-xs font-semibold uppercase tracking-wider text-orange-600"
+              >
+                Gestión de pedidos
+              </p>
+
+              <h2
+                id="rejection-modal-title"
+                class="mt-1 text-lg font-bold text-stone-900"
+              >
+                Rechazar pedido
+              </h2>
+
+              <p class="mt-1 text-sm text-stone-500">
+                Pedido {{ rejectionOrder.orderNumber }} ·
+                {{ rejectionOrder.customer.name }}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              @click="closeRejectionModal"
+              :disabled="updatingOrderId !== null"
+              aria-label="Cerrar"
+              class="rounded-lg p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-50"
+            >
+              <X :size="20" />
+            </button>
+          </div>
+        </div>
+
+        <!-- Contenido -->
+        <form @submit.prevent="confirmRejection" class="p-5">
+          <div
+            class="mb-4 rounded-xl border border-orange-100 bg-orange-50 p-3"
+          >
+            <p class="text-sm leading-relaxed text-orange-900">
+              Contale al cliente por qué no podemos aceptar su pedido.
+            </p>
+          </div>
+
+          <label
+            for="rejection-reason"
+            class="mb-2 block text-sm font-semibold text-stone-800"
+          >
+            Motivo del rechazo
+          </label>
+
+          <textarea
+            id="rejection-reason"
+            v-model="rejectedReason"
+            rows="4"
+            required
+            placeholder="Ej. En este momento no contamos con disponibilidad para realizar el envío. Disculpá las molestias."
+            class="w-full resize-none rounded-xl border border-stone-200 px-3.5 py-3 text-sm text-stone-900 placeholder:text-stone-400 focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-100"
+          />
+
+          <p class="mt-2 text-xs text-stone-400">
+            Este mensaje quedará asociado al pedido para informar al cliente.
+          </p>
+
+          <!-- Acciones -->
+          <div
+            class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
+          >
+            <button
+              type="button"
+              @click="closeRejectionModal"
+              :disabled="updatingOrderId !== null"
+              class="rounded-xl border border-stone-200 px-4 py-3 text-sm font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+
+            <button
+              type="submit"
+              :disabled="!rejectedReason.trim() || updatingOrderId !== null"
+              class="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <LoaderCircle
+                v-if="updatingOrderId === rejectionOrder.id"
+                :size="17"
+                class="animate-spin"
+              />
+
+              {{
+                updatingOrderId === rejectionOrder.id
+                  ? 'Rechazando...'
+                  : 'Confirmar rechazo'
+              }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </Teleport>
 </template>
