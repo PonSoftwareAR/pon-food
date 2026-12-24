@@ -1,15 +1,11 @@
 <script setup lang="ts">
-import {
-  ArrowLeft,
-  ShoppingBag,
-  Utensils,
-  Check,
-  Plus,
-  Minus,
-} from 'lucide-vue-next';
-//import { computed, ref } from 'vue';
+import { ArrowLeft, Utensils } from 'lucide-vue-next';
 import type { Product } from '~~/shared/types/product';
 import type { SelectedOption } from '~/types/cart';
+
+definePageMeta({
+  layout: 'product',
+});
 
 const route = useRoute();
 const cart = useCartStore();
@@ -100,8 +96,6 @@ const canAddToCart = computed(
     !settingsPending.value,
 );
 
-const addedToCart = ref(false);
-
 function formatPrice(price: number) {
   return new Intl.NumberFormat('es-AR', {
     style: 'currency',
@@ -133,6 +127,7 @@ function handleCartAction() {
       // La línea ya no existe en el carrito.
       return;
     }
+
     navigateTo('/carrito');
   } else {
     cart.addItem(cartProduct, selectedOptions.value, quantity.value);
@@ -167,9 +162,9 @@ watch(
 </script>
 
 <template>
-  <div class="mx-auto min-h-screen max-w-3xl bg-stone-50">
+  <div class="mx-auto max-w-3xl bg-stone-50">
     <!-- Volver -->
-    <div class="px-4 py-4">
+    <div class="px-4 py-3">
       <NuxtLink
         to="/"
         class="inline-flex items-center gap-2 text-sm font-medium text-stone-600 hover:text-stone-900"
@@ -204,7 +199,7 @@ watch(
     <!-- Producto -->
     <template v-else>
       <!-- Imagen -->
-      <div class="aspect-[4/3] overflow-hidden bg-stone-200">
+      <div class="aspect-[16/9] max-h-64 overflow-hidden bg-stone-200">
         <img
           v-if="product.image"
           :src="product.image"
@@ -221,14 +216,14 @@ watch(
       </div>
 
       <!-- Información -->
-      <section class="bg-white px-4 py-5">
+      <section class="bg-white px-4 py-4">
         <div class="flex items-start justify-between gap-4">
           <div class="min-w-0">
-            <h1 class="text-2xl font-bold text-stone-900">
+            <h1 class="text-xl font-bold text-stone-900 sm:text-2xl">
               {{ product.name }}
             </h1>
 
-            <p class="mt-2 text-sm leading-relaxed text-stone-500">
+            <p class="mt-1.5 text-sm leading-relaxed text-stone-500">
               {{ product.description }}
             </p>
           </div>
@@ -255,47 +250,6 @@ watch(
             carrito hasta que retomemos la atención.
           </p>
         </div>
-
-        <!-- Selector de cantidad -->
-        <div
-          class="mt-6 flex items-center justify-between border-t border-stone-100 pt-4"
-        >
-          <div>
-            <p class="text-sm font-semibold text-stone-800">Cantidad</p>
-            <p class="mt-0.5 text-xs text-stone-400">
-              {{ formatPrice(product.price) }} por unidad
-            </p>
-          </div>
-
-          <div
-            class="flex items-center gap-3 rounded-xl border border-stone-200 p-1"
-          >
-            <button
-              type="button"
-              :disabled="quantity <= 1"
-              aria-label="Disminuir cantidad"
-              class="flex h-9 w-9 items-center justify-center rounded-lg text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-30"
-              @click="quantity--"
-            >
-              <Minus :size="17" />
-            </button>
-
-            <span
-              class="min-w-5 text-center text-base font-semibold tabular-nums text-stone-900"
-            >
-              {{ quantity }}
-            </span>
-
-            <button
-              type="button"
-              aria-label="Aumentar cantidad"
-              class="flex h-9 w-9 items-center justify-center rounded-lg bg-stone-100 text-stone-800 transition hover:bg-stone-200"
-              @click="quantity++"
-            >
-              <Plus :size="17" />
-            </button>
-          </div>
-        </div>
       </section>
 
       <!-- Grupos de opciones -->
@@ -309,47 +263,18 @@ watch(
         />
       </section>
 
-      <!-- Resumen y agregar -->
-      <section class="mt-3 space-y-4 bg-white px-4 py-5">
-        <div class="flex items-center justify-between">
-          <span class="font-semibold text-stone-900"> Total </span>
-
-          <span class="text-xl font-bold text-stone-900">
-            {{ formatPrice(totalPrice) }}
-          </span>
-        </div>
-
-        <p
-          v-if="!isSelectionValid && product.isAvailable"
-          class="text-xs text-amber-700"
-        >
-          Completá las opciones obligatorias para continuar.
-        </p>
-
-        <button
-          type="button"
-          :disabled="!canAddToCart"
-          @click="handleCartAction"
-          class="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-3.5 font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:bg-stone-300"
-        >
-          <ShoppingBag :size="19" />
-          {{ isEditing ? 'Guardar cambios' : 'Agregar al carrito' }} ·
-          {{ formatPrice(totalPrice) }}
-        </button>
-
-        <p v-if="settingsPending" class="text-center text-xs text-stone-500">
-          Consultando disponibilidad del local...
-        </p>
-
-        <NuxtLink
-          v-if="addedToCart"
-          to="/carrito"
-          class="flex items-center justify-center gap-2 text-sm font-medium text-green-700"
-        >
-          <Check :size="17" />
-          Agregado al carrito. Ver mi pedido
-        </NuxtLink>
-      </section>
+      <!-- Barra inferior -->
+      <ProductActionBar
+        :quantity="quantity"
+        :total-price="totalPrice"
+        :can-add-to-cart="canAddToCart"
+        :is-editing="isEditing"
+        :is-available="product.isAvailable"
+        :is-open="isOpen"
+        :settings-pending="settingsPending"
+        @update:quantity="quantity = $event"
+        @submit="handleCartAction"
+      />
     </template>
   </div>
 </template>
