@@ -79,6 +79,9 @@ const form = ref<ProductForm>(emptyForm());
 
 const savedOrders = ref<Record<string, string[]>>({});
 
+const productToDelete = ref<Product | null>(null);
+const isDeletingProduct = ref(false);
+
 const collator = new Intl.Collator('es', {
   sensitivity: 'base',
   numeric: true,
@@ -382,26 +385,41 @@ async function saveProduct() {
   }
 }
 
-async function deleteProduct(product: Product) {
-  const confirmed = window.confirm(
-    `¿Estás seguro de que querés eliminar "${product.name}"? Esta acción no se puede deshacer.`,
-  );
+function openDeleteModal(product: Product) {
+  if (isDeletingProduct.value) return;
 
-  if (!confirmed) return;
+  productToDelete.value = product;
+}
+
+function closeDeleteModal() {
+  if (isDeletingProduct.value) return;
+
+  productToDelete.value = null;
+}
+
+async function deleteProduct() {
+  const product = productToDelete.value;
+
+  if (!product || isDeletingProduct.value) return;
 
   errorMessage.value = '';
   successMessage.value = '';
+  isDeletingProduct.value = true;
 
   try {
     await $fetch(`/api/admin/products/${product.id}`, {
       method: 'DELETE',
     });
 
+    productToDelete.value = null;
     successMessage.value = 'Producto eliminado correctamente.';
+
     await fetchData();
   } catch (error) {
     console.error(error);
     errorMessage.value = 'No se pudo eliminar el producto.';
+  } finally {
+    isDeletingProduct.value = false;
   }
 }
 
@@ -913,9 +931,10 @@ onMounted(fetchData);
 
                 <button
                   type="button"
-                  @click="deleteProduct(product)"
+                  @click="openDeleteModal(product)"
+                  :disabled="isDeletingProduct"
                   aria-label="Eliminar producto"
-                  class="rounded-lg p-2 text-stone-400 transition hover:bg-red-50 hover:text-red-600"
+                  class="rounded-lg p-2 text-stone-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                 >
                   <Trash2 class="h-4 w-4" />
                 </button>
@@ -1405,6 +1424,73 @@ onMounted(fetchData);
               class="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
             >
               Descartar cambios
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Modal de eliminación de producto -->
+      <div
+        v-if="productToDelete"
+        class="fixed inset-0 z-[70] flex items-center justify-center bg-stone-950/50 p-4 backdrop-blur-sm"
+        @click.self="closeDeleteModal"
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-product-title"
+          class="w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl"
+        >
+          <div class="p-5">
+            <!-- Icono -->
+            <div
+              class="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600"
+            >
+              <AlertTriangle class="h-6 w-6" />
+            </div>
+
+            <!-- Mensaje -->
+            <h2
+              id="delete-product-title"
+              class="mt-4 text-lg font-bold text-stone-900"
+            >
+              ¿Eliminar producto?
+            </h2>
+
+            <p class="mt-2 text-sm leading-relaxed text-stone-500">
+              Estás por eliminar
+              <span class="font-semibold text-stone-800">
+                {{ productToDelete.name }} </span
+              >. Esta acción no se puede deshacer.
+            </p>
+          </div>
+
+          <!-- Acciones -->
+          <div
+            class="flex flex-col-reverse gap-2 border-t border-stone-100 bg-stone-50 p-4 sm:flex-row sm:justify-end"
+          >
+            <button
+              type="button"
+              @click="closeDeleteModal"
+              :disabled="isDeletingProduct"
+              class="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-100 disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+
+            <button
+              type="button"
+              @click="deleteProduct"
+              :disabled="isDeletingProduct"
+              class="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <LoaderCircle
+                v-if="isDeletingProduct"
+                class="h-4 w-4 animate-spin"
+              />
+
+              <Trash2 v-else class="h-4 w-4" />
+
+              {{ isDeletingProduct ? 'Eliminando...' : 'Eliminar producto' }}
             </button>
           </div>
         </div>

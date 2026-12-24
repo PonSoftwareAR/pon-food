@@ -5,7 +5,5 @@
     <main class="flex-1 pb-36">
       <slot />
     </main>
-
-    <AppFooter />
   </div>
 </template>
