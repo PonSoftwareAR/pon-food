@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MapPin, Clock3, Search, X } from 'lucide-vue-next';
+import { MapPin, Search, X, Phone } from 'lucide-vue-next';
 import {
   computed,
   nextTick,
@@ -205,6 +205,7 @@ function clearSearch() {
                 :href="`tel:${storeConfig.phone}`"
                 class="flex items-center gap-1.5 hover:text-stone-800"
               >
+                <Phone :size="14" />
                 {{ storeConfig.phone }}
               </a>
             </div>
