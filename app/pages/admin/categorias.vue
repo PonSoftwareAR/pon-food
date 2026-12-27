@@ -45,6 +45,9 @@ const formIsActive = ref(true);
 
 const savedOrderSnapshot = ref('');
 
+const categoryToDelete = ref<Category | null>(null);
+const isDeletingCategory = ref(false);
+
 // Orden pendiente de guardar.
 const hasUnsavedOrder = computed(() => {
   const currentOrder = JSON.stringify(
@@ -223,14 +226,24 @@ async function saveCategory() {
   }
 }
 
-async function deleteCategory(category: Category) {
-  const confirmed = window.confirm(
-    `¿Estás seguro de que querés eliminar la categoría "${category.name}"? Esta acción no se puede deshacer.`,
-  );
+function openDeleteModal(category: Category) {
+  if (isDeletingCategory.value) return;
 
-  if (!confirmed) return;
+  categoryToDelete.value = category;
+}
 
-  deletingCategoryId.value = category.id;
+function closeDeleteModal() {
+  if (isDeletingCategory.value) return;
+
+  categoryToDelete.value = null;
+}
+
+async function deleteCategory() {
+  const category = categoryToDelete.value;
+
+  if (!category || isDeletingCategory.value) return;
+
+  isDeletingCategory.value = true;
   errorMessage.value = '';
   successMessage.value = '';
 
@@ -239,6 +252,7 @@ async function deleteCategory(category: Category) {
       method: 'DELETE',
     });
 
+    categoryToDelete.value = null;
     successMessage.value = 'Categoría eliminada correctamente.';
 
     await fetchCategories();
@@ -248,7 +262,7 @@ async function deleteCategory(category: Category) {
       'No pudimos eliminar la categoría.',
     );
   } finally {
-    deletingCategoryId.value = null;
+    isDeletingCategory.value = false;
   }
 }
 
@@ -514,8 +528,8 @@ onUnmounted(() => {
 
             <button
               type="button"
-              @click="deleteCategory(category)"
-              :disabled="deletingCategoryId === category.id"
+              @click="openDeleteModal(category)"
+              :disabled="isDeletingCategory"
               aria-label="Eliminar categoría"
               class="p-2 rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
             >
@@ -680,6 +694,77 @@ onUnmounted(() => {
               </button>
             </div>
           </form>
+        </div>
+      </div>
+      <!-- Confirmación de eliminación -->
+      <div
+        v-if="categoryToDelete"
+        class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
+        @click.self="closeDeleteModal"
+      >
+        <div
+          class="w-full max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl overflow-hidden"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-category-title"
+          aria-describedby="delete-category-description"
+        >
+          <div class="p-5 sm:p-6">
+            <div class="flex items-start gap-3">
+              <div
+                class="w-10 h-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center shrink-0"
+              >
+                <AlertCircle :size="21" />
+              </div>
+
+              <div>
+                <h2
+                  id="delete-category-title"
+                  class="text-lg font-bold text-stone-900"
+                >
+                  ¿Eliminar categoría?
+                </h2>
+
+                <p
+                  id="delete-category-description"
+                  class="text-sm text-stone-500 mt-1"
+                >
+                  Estás por eliminar
+                  <strong class="text-stone-800">
+                    {{ categoryToDelete.name }} </strong
+                  >. Esta acción no se puede deshacer.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-col-reverse sm:flex-row gap-2 mt-6">
+              <button
+                type="button"
+                @click="closeDeleteModal"
+                :disabled="isDeletingCategory"
+                class="flex-1 py-3 px-4 rounded-lg border border-stone-200 text-sm font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                @click="deleteCategory"
+                :disabled="isDeletingCategory"
+                class="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50"
+              >
+                <LoaderCircle
+                  v-if="isDeletingCategory"
+                  :size="17"
+                  class="animate-spin"
+                />
+
+                {{
+                  isDeletingCategory ? 'Eliminando...' : 'Eliminar categoría'
+                }}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </Teleport>
