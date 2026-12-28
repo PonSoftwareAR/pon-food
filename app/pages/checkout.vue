@@ -30,6 +30,10 @@ definePageMeta({
 
 const cart = useCartStore();
 
+const runtimeConfig = useRuntimeConfig();
+
+const activeOrderStorageKey = `pon-food-${runtimeConfig.public.storeId}-active-order`;
+
 const { config: storeConfig, pending: settingsPending } =
   await useStoreSettings();
 
@@ -188,10 +192,23 @@ async function submitOrder() {
       body: payload,
     });
 
+    // Guardar el último pedido realizado.
+    try {
+      localStorage.setItem(
+        activeOrderStorageKey,
+        JSON.stringify({
+          orderId: response.id,
+          createdAt: Date.now(),
+        }),
+      );
+    } catch (error) {
+      console.error('Error al guardar el último pedido:', error);
+    }
+
     cart.clearCart();
 
     await navigateTo({
-      path: '/pedido/confirmacion',
+      path: '/pedido',
       query: {
         orderId: response.id,
       },

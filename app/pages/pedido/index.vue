@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import {
   CheckCircle2,
-  Circle,
-  Clock,
-  PackageCheck,
   Truck,
   Store,
   XCircle,
@@ -18,20 +15,25 @@ definePageMeta({
   layout: 'checkout',
 });
 
+const ACTIVE_ORDER_EXPIRATION_MS = 4 * 60 * 60 * 1000;
+
 const route = useRoute();
+const router = useRouter();
+const runtimeConfig = useRuntimeConfig();
 const { config: storeConfig } = await useStoreSettings();
 
-const orderId = computed(() => {
-  const value = route.query.orderId;
-  return typeof value === 'string' ? value : '';
-});
+const activeOrderStorageKey = `pon-food-${runtimeConfig.public.storeId}-active-order`;
 
+const orderId = ref('');
 const order = ref<OrderTrackingResponse | null>(null);
 const isLoading = ref(true);
 const errorMessage = ref('');
 const lastUpdated = ref<Date | null>(null);
+const isEmptyState = ref(false);
 
 let pollingInterval: ReturnType<typeof setInterval> | undefined;
+
+const hasOrderReference = computed(() => Boolean(orderId.value));
 
 const isTerminal = computed(() => {
   return (
@@ -100,6 +102,58 @@ function formatPrice(value: number) {
   }).format(value);
 }
 
+function clearStoredOrder(id: string) {
+  try {
+    const stored = localStorage.getItem(activeOrderStorageKey);
+
+    if (!stored) return;
+
+    const parsed = JSON.parse(stored) as { orderId?: string };
+
+    if (parsed.orderId === id) {
+      localStorage.removeItem(activeOrderStorageKey);
+    }
+  } catch (error) {
+    console.error('Error al limpiar el último pedido:', error);
+  }
+}
+
+function restoreActiveOrder(): string | null {
+  try {
+    const stored = localStorage.getItem(activeOrderStorageKey);
+
+    if (!stored) return null;
+
+    const parsed: unknown = JSON.parse(stored);
+
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      !('orderId' in parsed) ||
+      !('createdAt' in parsed) ||
+      typeof parsed.orderId !== 'string' ||
+      !parsed.orderId ||
+      typeof parsed.createdAt !== 'number' ||
+      !Number.isFinite(parsed.createdAt)
+    ) {
+      localStorage.removeItem(activeOrderStorageKey);
+      return null;
+    }
+
+    const age = Date.now() - parsed.createdAt;
+
+    if (age < 0 || age > ACTIVE_ORDER_EXPIRATION_MS) {
+      localStorage.removeItem(activeOrderStorageKey);
+      return null;
+    }
+
+    return parsed.orderId;
+  } catch (error) {
+    console.error('Error al recuperar el último pedido:', error);
+    return null;
+  }
+}
+
 async function fetchOrder() {
   if (!orderId.value || isTerminal.value) return;
 
@@ -111,22 +165,31 @@ async function fetchOrder() {
     order.value = response;
     lastUpdated.value = new Date();
     errorMessage.value = '';
+
+    if (isTerminal.value) {
+      clearStoredOrder(orderId.value);
+      stopPolling();
+    }
   } catch (error: unknown) {
     const fetchError = error as {
-      data?: { statusMessage?: string };
+      data?: { statusMessage?: string; statusCode?: number };
       statusMessage?: string;
+      statusCode?: number;
     };
 
     errorMessage.value =
       fetchError.data?.statusMessage ||
       fetchError.statusMessage ||
       'No pudimos actualizar el estado del pedido.';
+
+    const statusCode = fetchError.data?.statusCode || fetchError.statusCode;
+
+    if (statusCode === 404) {
+      clearStoredOrder(orderId.value);
+      stopPolling();
+    }
   } finally {
     isLoading.value = false;
-  }
-
-  if (isTerminal.value) {
-    stopPolling();
   }
 }
 
@@ -160,14 +223,38 @@ const lastUpdatedLabel = computed(() => {
 });
 
 onMounted(async () => {
-  if (!orderId.value) {
+  const queryOrderId = route.query.orderId;
+
+  // 1. Si viene un ID en la URL, tiene prioridad.
+  if (typeof queryOrderId === 'string' && queryOrderId.trim()) {
+    orderId.value = queryOrderId;
+  } else if (queryOrderId !== undefined) {
     errorMessage.value = 'El enlace de seguimiento no es válido.';
     isLoading.value = false;
     return;
+  } else {
+    // 2. Si no hay ID, intentamos recuperar el último pedido.
+    const restoredOrderId = restoreActiveOrder();
+
+    if (!restoredOrderId) {
+      isEmptyState.value = true;
+      isLoading.value = false;
+      return;
+    }
+
+    orderId.value = restoredOrderId;
+
+    // 3. Actualizamos la URL para que el seguimiento sea compartible.
+    await router.replace({
+      path: '/pedido',
+      query: { orderId: restoredOrderId },
+    });
   }
 
+  // 4. Consultamos el pedido.
   await fetchOrder();
 
+  // 5. Solo iniciamos el polling si sigue activo.
   if (!isTerminal.value && order.value) {
     startPolling();
   }
@@ -190,17 +277,43 @@ onUnmounted(() => {
     </div>
 
     <!-- Error sin pedido -->
+    <!-- Sin pedidos para consultar -->
+    <div
+      v-else-if="!order && isEmptyState"
+      class="rounded-2xl border border-stone-200 bg-white p-8 text-center"
+    >
+      <ShoppingBag :size="40" class="mx-auto text-stone-400" />
+
+      <h1 class="mt-4 text-xl font-bold text-stone-900">
+        Todavía no tenés pedidos para seguir
+      </h1>
+
+      <p class="mt-2 text-sm text-stone-500">
+        Cuando realices un pedido, vas a poder consultar su estado desde acá.
+      </p>
+
+      <NuxtLink
+        to="/"
+        class="mt-6 inline-flex rounded-xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white"
+      >
+        Ir al menú
+      </NuxtLink>
+    </div>
+
     <div
       v-else-if="!order"
       class="rounded-2xl border border-stone-200 bg-white p-8 text-center"
     >
       <AlertCircle :size="40" class="mx-auto text-red-500" />
+
       <h1 class="mt-4 text-xl font-bold text-stone-900">
         No encontramos tu pedido
       </h1>
+
       <p class="mt-2 text-sm text-stone-500">
         {{ errorMessage }}
       </p>
+
       <NuxtLink
         to="/"
         class="mt-6 inline-flex rounded-xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white"
